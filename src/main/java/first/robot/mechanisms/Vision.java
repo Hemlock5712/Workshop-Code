@@ -10,14 +10,10 @@ import com.limelightvision.LimelightResults;
 import com.limelightvision.PoseEstimate;
 import com.limelightvision.PoseEstimateType;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import org.wpilib.command3.Scheduler;
-import org.wpilib.fields.Field;
-import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Transform2d;
 import org.wpilib.math.linalg.VecBuilder;
 import org.wpilib.telemetry.Telemetry;
 import org.wpilib.telemetry.TelemetryTable;
@@ -33,13 +29,8 @@ public class Vision {
   private final CommandSwerveDrivetrain drivetrain;
   private final List<Limelight> cameras = new ArrayList<>();
 
-  // For Align to Tag, by tag ID: where that one tag last said the robot was, and where the wheels
-  // said the robot was at the same moment.
-  private final Map<Integer, Pose2d> poseFromTag = new HashMap<>();
-  private final Map<Integer, Pose2d> wheelPoseAtTag = new HashMap<>();
-
-  // This season's field, for its size.
-  private static final Field FIELD = Field.loadField(Fields.DEFAULT_FIELD);
+  // The newest picture from this loop, for Align to Tag. Empty when no picture came in.
+  private LimelightResults newestFrame = null;
 
   /**
    * @param drivetrain the drivetrain whose pose estimate the cameras correct
@@ -60,6 +51,7 @@ public class Vision {
     // One write reaches every camera that reads the shared heading.
     Limelight.setSharedRobotOrientation(drivetrain.getPose().getRotation().getDegrees());
 
+    newestFrame = null;
     for (Limelight camera : cameras) {
       // Every frame since the last loop, so none is skipped and none is used twice.
       for (LimelightResults frame : camera.readResultsQueue()) {
@@ -69,10 +61,15 @@ public class Vision {
   }
 
   private void addFrame(Limelight camera, LimelightResults frame) {
+    // Before the trust checks below, so Align to Tag hears from every tag the camera sees.
+    newestFrame = frame;
+    for (FiducialTarget tag : frame.fiducialTargets) {
+      Telemetry.getTable("Vision")
+          .log("PoseFromTag" + tag.fiducialId, tag.getRobotPose_FieldSpace().toPose2d());
+    }
+
     // MegaTag1 solves position and heading from the tags alone. It needs two tags to do it well.
     PoseEstimate estimate = camera.getPoseEstimate(frame, PoseEstimateType.MT1_WPIBLUE);
-    // Before the trust checks below, so Align to Tag hears from every tag the camera sees.
-    rememberEachTag(frame);
     if (estimate.fieldedTagCount < 2) {
       // With one tag, ask again as MegaTag2. It takes our heading as given and solves only
       // position.
@@ -112,33 +109,20 @@ public class Vision {
         VecBuilder.fill(xyStdDev, xyStdDev, headingStdDev));
   }
 
-  /** Saves where each tag in this picture, on its own, says the robot is. */
-  private void rememberEachTag(LimelightResults frame) {
-    for (FiducialTarget tag : frame.fiducialTargets) {
-      // Limelight measures from the center of the field. WPILib measures from the blue corner.
-      Pose2d fromCenter = tag.getRobotPose_FieldSpace().toPose2d();
-      Pose2d pose =
-          new Pose2d(
-              fromCenter.getX() + FIELD.getFieldLength() / 2,
-              fromCenter.getY() + FIELD.getFieldWidth() / 2,
-              fromCenter.getRotation());
-      poseFromTag.put(tag.fiducialId, pose);
-      wheelPoseAtTag.put(tag.fiducialId, drivetrain.getPose());
-      Telemetry.getTable("Vision").log("PoseFromTag" + tag.fiducialId, pose);
-    }
-  }
-
   /**
-   * Where the robot is on the field, going by one tag only. Between pictures of that tag, the
-   * wheels add how far the robot has moved since the last one. Until the camera has seen the tag,
-   * this is the drivetrain's own pose.
+   * Where one tag, on its own, says the robot is, from the newest picture. Empty if that picture
+   * does not show the tag.
    */
-  public Pose2d poseFromTag(int tagId) {
-    Pose2d lastSeen = poseFromTag.get(tagId);
-    if (lastSeen == null) {
-      return drivetrain.getPose();
+  public Optional<Pose2d> whereTagSays(int tagId) {
+    if (newestFrame == null) {
+      return Optional.empty();
     }
-    Transform2d movedSince = drivetrain.getPose().minus(wheelPoseAtTag.get(tagId));
-    return lastSeen.plus(movedSince);
+    for (FiducialTarget tag : newestFrame.fiducialTargets) {
+      // fielded is false when Limelight could not place the tag. Its pose is then all zeros.
+      if (tag.fiducialId == tagId && tag.fielded) {
+        return Optional.of(tag.getRobotPose_FieldSpace().toPose2d());
+      }
+    }
+    return Optional.empty();
   }
 }

@@ -151,28 +151,30 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Me
 
   /**
    * Returns a command that drives to a spot recorded at one AprilTag, such as where the robot
-   * scores. It is the same one-waypoint path as {@code driveToPoint}, but the robot's pose comes
-   * from that one tag instead of from odometry. A tag mounted a little off moves the pose the same
-   * way on calibration day as on the drive, so the error cancels.
+   * scores. The tag is the source of truth: each time a drive ends, the command looks at the tag
+   * again and drives the rest of the way, until the tag says the robot is on the spot.
+   *
+   * <p>If the camera loses the tag partway, the drive finishes on odometry. If the camera cannot
+   * see the tag, the robot waits.
    *
    * @param vision where the tag's answer comes from
    * @param tagId the tag the spot was recorded at
-   * @param spot the field pose read off {@code Vision/PoseFromTag<id>} with the robot parked there
+   * @param spot the pose read off {@code Vision/PoseFromTag<id>} with the robot parked there
    */
-  public FollowPath alignToTag(Vision vision, int tagId, Pose2d spot) {
-    return new FollowPath.Builder(
-            DriveType.SWERVE,
-            this,
-            () -> vision.poseFromTag(tagId), // where this one tag says the robot is
-            pose -> {}, // never reset the drivetrain's pose to one tag's answer
-            () -> getRobotVelocity(),
-            velocities -> driveRobotRelative(velocities),
-            new PIDController(2.0, 0.0, 0.0),
-            new PIDController(3.0, 0.0, 0.0),
-            new PIDController(0.2, 0.0, 0.0))
-        // The spot was recorded at this exact tag, so it is already right on either alliance.
-        .withShouldFlip(() -> false)
-        .build(new Path(new Path.Waypoint(spot)));
+  public Command alignToTag(Vision vision, int tagId, Pose2d spot) {
+    return run(coroutine -> {
+          while (true) {
+            coroutine.waitUntil(() -> vision.whereTagSays(tagId).isPresent());
+            Pose2d tagSays = vision.whereTagSays(tagId).get();
+            // How far the tag says we are from the spot, added to where odometry says we are.
+            Pose2d goal = getPose().plus(spot.minus(tagSays));
+            // The goal is already a real spot in odometry, so never turn it around for red.
+            coroutine.await(driveToPoint(goal).withShouldFlip(() -> false));
+            // Already on the spot, the drive ends at once. Wait one loop before looking again.
+            coroutine.yield();
+          }
+        })
+        .named("alignToTag");
   }
 
   /** Drives at the given speeds, in the robot's own directions. X is the robot's forward. */
