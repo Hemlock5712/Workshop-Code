@@ -157,7 +157,8 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Me
    *
    * @param cameraName the Limelight that sees the tag, as named in its web interface
    * @param tagId the tag the spot was recorded at
-   * @param spot the pose read off {@code Vision/PoseFromTag<id>} with the robot parked there
+   * @param spot the pose read off {@code Vision/<camera>/PoseFromTag<id>} with the robot parked
+   *     there
    */
   public FollowPath alignToTag(String cameraName, int tagId, Pose2d spot) {
     TagPose tagPose = new TagPose(cameraName, this, tagId, spot);

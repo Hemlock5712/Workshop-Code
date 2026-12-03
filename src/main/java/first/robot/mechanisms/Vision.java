@@ -55,10 +55,11 @@ public class Vision {
   }
 
   private void addFrame(Limelight camera, LimelightResults frame) {
-    // Before the trust checks below, so you can read any tag's answer on calibration day.
+    // Before the trust checks below, so you can read any tag's answer on calibration day. Under
+    // the camera's name, so two cameras that see the same tag each keep their own answer.
+    TelemetryTable cameraTable = Telemetry.getTable("Vision").getTable(camera.getName());
     for (FiducialTarget tag : frame.fiducialTargets) {
-      Telemetry.getTable("Vision")
-          .log("PoseFromTag" + tag.fiducialId, tag.getRobotPose_FieldSpace().toPose2d());
+      cameraTable.log("PoseFromTag" + tag.fiducialId, tag.getRobotPose_FieldSpace().toPose2d());
     }
 
     // MegaTag1 solves position and heading from the tags alone. It needs two tags to do it well.
