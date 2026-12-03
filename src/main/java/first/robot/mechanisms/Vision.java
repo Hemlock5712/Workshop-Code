@@ -118,8 +118,9 @@ public class Vision {
       return Optional.empty();
     }
     for (FiducialTarget tag : newestFrame.fiducialTargets) {
-      // fielded is false when Limelight could not place the tag. Its pose is then all zeros.
-      if (tag.fiducialId == tagId && tag.fielded) {
+      // Skip a tag Limelight could not place (its pose is all zeros) or one seen at an angle where
+      // its answer may be flipped. Above 0.7 ambiguity is not reliable.
+      if (tag.fiducialId == tagId && tag.fielded && tag.ambiguity < 0.7) {
         return Optional.of(tag.getRobotPose_FieldSpace().toPose2d());
       }
     }
