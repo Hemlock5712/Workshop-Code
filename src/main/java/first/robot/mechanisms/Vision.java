@@ -29,8 +29,8 @@ public class Vision {
   private final CommandSwerveDrivetrain drivetrain;
   private final List<Limelight> cameras = new ArrayList<>();
 
-  // The newest picture from this loop, for Align to Tag. Empty when no picture came in.
-  private LimelightResults newestFrame = null;
+  // Every picture from this loop, from every camera, for Align to Tag.
+  private final List<LimelightResults> newestFrames = new ArrayList<>();
 
   /**
    * @param drivetrain the drivetrain whose pose estimate the cameras correct
@@ -51,7 +51,7 @@ public class Vision {
     // One write reaches every camera that reads the shared heading.
     Limelight.setSharedRobotOrientation(drivetrain.getPose().getRotation().getDegrees());
 
-    newestFrame = null;
+    newestFrames.clear();
     for (Limelight camera : cameras) {
       // Every frame since the last loop, so none is skipped and none is used twice.
       for (LimelightResults frame : camera.readResultsQueue()) {
@@ -62,7 +62,7 @@ public class Vision {
 
   private void addFrame(Limelight camera, LimelightResults frame) {
     // Before the trust checks below, so Align to Tag hears from every tag the camera sees.
-    newestFrame = frame;
+    newestFrames.add(frame);
     for (FiducialTarget tag : frame.fiducialTargets) {
       Telemetry.getTable("Vision")
           .log("PoseFromTag" + tag.fiducialId, tag.getRobotPose_FieldSpace().toPose2d());
@@ -110,18 +110,17 @@ public class Vision {
   }
 
   /**
-   * Where one tag, on its own, says the robot is, from the newest picture. Empty if that picture
-   * does not show the tag.
+   * Where one tag, on its own, says the robot is, from this loop's pictures. Empty if none of them
+   * shows the tag.
    */
   public Optional<Pose2d> whereTagSays(int tagId) {
-    if (newestFrame == null) {
-      return Optional.empty();
-    }
-    for (FiducialTarget tag : newestFrame.fiducialTargets) {
-      // Skip a tag Limelight could not place (its pose is all zeros) or one seen at an angle where
-      // its answer may be flipped. Above 0.7 ambiguity is not reliable.
-      if (tag.fiducialId == tagId && tag.fielded && tag.ambiguity < 0.7) {
-        return Optional.of(tag.getRobotPose_FieldSpace().toPose2d());
+    for (LimelightResults frame : newestFrames) {
+      for (FiducialTarget tag : frame.fiducialTargets) {
+        // Skip a tag Limelight could not place (its pose is all zeros) or one seen at an angle
+        // where its answer may be flipped. Above 0.7 ambiguity is not reliable.
+        if (tag.fiducialId == tagId && tag.fielded && tag.ambiguity < 0.7) {
+          return Optional.of(tag.getRobotPose_FieldSpace().toPose2d());
+        }
       }
     }
     return Optional.empty();
