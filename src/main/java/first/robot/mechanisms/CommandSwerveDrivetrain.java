@@ -149,6 +149,34 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Me
     return pathBuilder.build(new Path(new Path.Waypoint(goal)));
   }
 
+  /**
+   * Returns a command that drives to a spot recorded at one AprilTag, such as where the robot
+   * scores. It is a one-waypoint path to the spot, on a builder whose pose comes from {@link
+   * TagPose}, so that one tag is the source of truth. If the camera loses the tag, the robot keeps
+   * going on odometry. If the camera never saw it, nothing moves.
+   *
+   * @param cameraName the Limelight that sees the tag, as named in its web interface
+   * @param tagId the tag the spot was recorded at
+   * @param spot the pose read off {@code Vision/<camera>/PoseFromTag<id>} with the robot parked
+   *     there
+   */
+  public FollowPath alignToTag(String cameraName, int tagId, Pose2d spot) {
+    TagPose tagPose = new TagPose(cameraName, this, tagId, spot);
+    return new FollowPath.Builder(
+            DriveType.SWERVE,
+            this,
+            () -> tagPose.get(), // where the robot is, by the tag
+            pose -> {}, // never reset odometry to a pose measured by one tag
+            () -> getRobotVelocity(),
+            velocities -> driveRobotRelative(velocities),
+            new PIDController(2.0, 0.0, 0.0),
+            new PIDController(3.0, 0.0, 0.0),
+            new PIDController(0.2, 0.0, 0.0))
+        // The spot was recorded at this exact tag, so it is already right on either alliance.
+        .withShouldFlip(() -> false)
+        .build(new Path(new Path.Waypoint(spot)));
+  }
+
   /** Drives at the given speeds, in the robot's own directions. X is the robot's forward. */
   public void driveRobotRelative(ChassisVelocities velocities) {
     setControl(pathRequest.withVelocity(velocities));
