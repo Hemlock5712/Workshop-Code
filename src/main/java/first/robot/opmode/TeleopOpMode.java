@@ -35,6 +35,6 @@ public class TeleopOpMode extends PeriodicOpMode {
         .driver
         .x()
         .whileTrue(
-            robot.drivetrain.alignToTag(robot.vision, 26, new Pose2d(3.0, 4.0, Rotation2d.ZERO)));
+            robot.drivetrain.alignToTag("limelight", 26, new Pose2d(3.0, 4.0, Rotation2d.ZERO)));
   }
 }

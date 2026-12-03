@@ -155,12 +155,12 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Me
    * TagPose}, so that one tag is the source of truth. If the camera loses the tag, the robot keeps
    * going on odometry. If the camera never saw it, nothing moves.
    *
-   * @param vision where the tag's answer comes from
+   * @param cameraName the Limelight that sees the tag, as named in its web interface
    * @param tagId the tag the spot was recorded at
    * @param spot the pose read off {@code Vision/PoseFromTag<id>} with the robot parked there
    */
-  public FollowPath alignToTag(Vision vision, int tagId, Pose2d spot) {
-    TagPose tagPose = new TagPose(vision, this, tagId, spot);
+  public FollowPath alignToTag(String cameraName, int tagId, Pose2d spot) {
+    TagPose tagPose = new TagPose(cameraName, this, tagId, spot);
     return new FollowPath.Builder(
             DriveType.SWERVE,
             this,
