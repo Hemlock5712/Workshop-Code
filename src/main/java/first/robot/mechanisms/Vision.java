@@ -4,13 +4,20 @@
 
 package first.robot.mechanisms;
 
+import com.limelightvision.FiducialTarget;
 import com.limelightvision.Limelight;
 import com.limelightvision.LimelightResults;
 import com.limelightvision.PoseEstimate;
 import com.limelightvision.PoseEstimateType;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.wpilib.command3.Scheduler;
+import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Transform2d;
 import org.wpilib.math.linalg.VecBuilder;
 import org.wpilib.telemetry.Telemetry;
 import org.wpilib.telemetry.TelemetryTable;
@@ -25,6 +32,14 @@ import org.wpilib.telemetry.TelemetryTable;
 public class Vision {
   private final CommandSwerveDrivetrain drivetrain;
   private final List<Limelight> cameras = new ArrayList<>();
+
+  // For Align to Tag, by tag ID: where that one tag last said the robot was, and where the wheels
+  // said the robot was at the same moment.
+  private final Map<Integer, Pose2d> poseFromTag = new HashMap<>();
+  private final Map<Integer, Pose2d> wheelPoseAtTag = new HashMap<>();
+
+  // This season's field, for its size.
+  private static final Field FIELD = Field.loadField(Fields.DEFAULT_FIELD);
 
   /**
    * @param drivetrain the drivetrain whose pose estimate the cameras correct
@@ -56,6 +71,8 @@ public class Vision {
   private void addFrame(Limelight camera, LimelightResults frame) {
     // MegaTag1 solves position and heading from the tags alone. It needs two tags to do it well.
     PoseEstimate estimate = camera.getPoseEstimate(frame, PoseEstimateType.MT1_WPIBLUE);
+    // Before the trust checks below, so Align to Tag hears from every tag the camera sees.
+    rememberEachTag(frame);
     if (estimate.fieldedTagCount < 2) {
       // With one tag, ask again as MegaTag2. It takes our heading as given and solves only
       // position.
@@ -93,5 +110,35 @@ public class Vision {
         estimate.pose,
         estimate.timestampSeconds,
         VecBuilder.fill(xyStdDev, xyStdDev, headingStdDev));
+  }
+
+  /** Saves where each tag in this picture, on its own, says the robot is. */
+  private void rememberEachTag(LimelightResults frame) {
+    for (FiducialTarget tag : frame.fiducialTargets) {
+      // Limelight measures from the center of the field. WPILib measures from the blue corner.
+      Pose2d fromCenter = tag.getRobotPose_FieldSpace().toPose2d();
+      Pose2d pose =
+          new Pose2d(
+              fromCenter.getX() + FIELD.getFieldLength() / 2,
+              fromCenter.getY() + FIELD.getFieldWidth() / 2,
+              fromCenter.getRotation());
+      poseFromTag.put(tag.fiducialId, pose);
+      wheelPoseAtTag.put(tag.fiducialId, drivetrain.getPose());
+      Telemetry.getTable("Vision").log("PoseFromTag" + tag.fiducialId, pose);
+    }
+  }
+
+  /**
+   * Where the robot is on the field, going by one tag only. Between pictures of that tag, the
+   * wheels add how far the robot has moved since the last one. Until the camera has seen the tag,
+   * this is the drivetrain's own pose.
+   */
+  public Pose2d poseFromTag(int tagId) {
+    Pose2d lastSeen = poseFromTag.get(tagId);
+    if (lastSeen == null) {
+      return drivetrain.getPose();
+    }
+    Transform2d movedSince = drivetrain.getPose().minus(wheelPoseAtTag.get(tagId));
+    return lastSeen.plus(movedSince);
   }
 }

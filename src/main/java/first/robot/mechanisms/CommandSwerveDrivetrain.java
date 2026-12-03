@@ -149,6 +149,32 @@ public class CommandSwerveDrivetrain extends TunerSwerveDrivetrain implements Me
     return pathBuilder.build(new Path(new Path.Waypoint(goal)));
   }
 
+  /**
+   * Returns a command that drives to a spot recorded at one AprilTag, such as where the robot
+   * scores. It is the same one-waypoint path as {@code driveToPoint}, but the robot's pose comes
+   * from that one tag instead of from odometry. A tag mounted a little off moves the pose the same
+   * way on calibration day as on the drive, so the error cancels.
+   *
+   * @param vision where the tag's answer comes from
+   * @param tagId the tag the spot was recorded at
+   * @param spot the field pose read off {@code Vision/PoseFromTag<id>} with the robot parked there
+   */
+  public FollowPath alignToTag(Vision vision, int tagId, Pose2d spot) {
+    return new FollowPath.Builder(
+            DriveType.SWERVE,
+            this,
+            () -> vision.poseFromTag(tagId), // where this one tag says the robot is
+            pose -> {}, // never reset the drivetrain's pose to one tag's answer
+            () -> getRobotVelocity(),
+            velocities -> driveRobotRelative(velocities),
+            new PIDController(2.0, 0.0, 0.0),
+            new PIDController(3.0, 0.0, 0.0),
+            new PIDController(0.2, 0.0, 0.0))
+        // The spot was recorded at this exact tag, so it is already right on either alliance.
+        .withShouldFlip(() -> false)
+        .build(new Path(new Path.Waypoint(spot)));
+  }
+
   /** Drives at the given speeds, in the robot's own directions. X is the robot's forward. */
   public void driveRobotRelative(ChassisVelocities velocities) {
     setControl(pathRequest.withVelocity(velocities));

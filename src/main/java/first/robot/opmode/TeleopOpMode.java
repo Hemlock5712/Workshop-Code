@@ -28,5 +28,13 @@ public class TeleopOpMode extends PeriodicOpMode {
     // Hold A or B to drive straight to a fixed spot on the field. Let go to stop.
     robot.driver.a().whileTrue(robot.drivetrain.driveToPoint(Pose2d.ZERO));
     robot.driver.b().whileTrue(robot.drivetrain.driveToPoint(new Pose2d(3, 2, Rotation2d.PI)));
+
+    // Hold X to drive to the spot recorded at tag 26 on the blue hub. Record your own spots on
+    // calibration day, one per tag, on both alliances.
+    robot
+        .driver
+        .x()
+        .whileTrue(
+            robot.drivetrain.alignToTag(robot.vision, 26, new Pose2d(3.0, 4.0, Rotation2d.ZERO)));
   }
 }
