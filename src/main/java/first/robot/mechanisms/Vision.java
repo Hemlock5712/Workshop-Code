@@ -4,6 +4,7 @@
 
 package first.robot.mechanisms;
 
+import com.limelightvision.FiducialTarget;
 import com.limelightvision.Limelight;
 import com.limelightvision.LimelightResults;
 import com.limelightvision.PoseEstimate;
@@ -54,6 +55,16 @@ public class Vision {
   }
 
   private void addFrame(Limelight camera, LimelightResults frame) {
+    // Each tag's own answer, for recording spots on calibration day. Under the camera's name, so
+    // two cameras that see the same tag each keep their own answer. Only answers TagPose would
+    // trust, so a flipped or unplaced reading is never written down as a spot.
+    TelemetryTable cameraTable = Telemetry.getTable("Vision").getTable(camera.getName());
+    for (FiducialTarget tag : frame.fiducialTargets) {
+      if (tag.fielded && tag.ambiguity < 0.7) {
+        cameraTable.log("PoseFromTag" + tag.fiducialId, tag.getRobotPose_FieldSpace().toPose2d());
+      }
+    }
+
     // MegaTag1 solves position and heading from the tags alone. It needs two tags to do it well.
     PoseEstimate estimate = camera.getPoseEstimate(frame, PoseEstimateType.MT1_WPIBLUE);
     if (estimate.fieldedTagCount < 2) {
