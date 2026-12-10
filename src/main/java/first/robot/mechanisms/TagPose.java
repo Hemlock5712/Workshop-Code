@@ -6,6 +6,7 @@ package first.robot.mechanisms;
 
 import com.limelightvision.FiducialTarget;
 import com.limelightvision.Limelight;
+import com.limelightvision.LimelightResults;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Transform2d;
 
@@ -23,7 +24,7 @@ public class TagPose {
   private Pose2d goal = null;
 
   public TagPose(String cameraName, CommandSwerveDrivetrain drivetrain, int tagId, Pose2d spot) {
-    // A second reader for the same camera. It only peeks at the newest picture, so Vision still
+    // A second reader for the same camera. It keeps its own list of new pictures, so Vision still
     // gets every frame.
     this.camera = new Limelight(cameraName);
     this.drivetrain = drivetrain;
@@ -31,17 +32,26 @@ public class TagPose {
     this.spot = spot;
   }
 
+  /** Forgets the goal, so the next drive waits for a new sighting of the tag. */
+  public void forget() {
+    goal = null;
+  }
+
   public Pose2d get() {
     Pose2d odometrySays = drivetrain.getPose();
-    for (FiducialTarget tag : camera.getLatestResults().fiducialTargets) {
-      // Only our tag. Skip it if Limelight could not place it (its pose is all zeros) or saw it at
-      // an angle where its answer may be flipped. Above 0.7 ambiguity is not reliable.
-      if (tag.fiducialId == tagId && tag.fielded && tag.ambiguity < 0.7) {
-        Pose2d tagSays = tag.getRobotPose_FieldSpace().toPose2d();
-        // How far the spot is from where the tag says we are.
-        Transform2d robotToSpot = spot.minus(tagSays);
-        // Go that same distance from where odometry says we are. That is the spot, by odometry.
-        goal = odometrySays.plus(robotToSpot);
+    // Only the pictures that came in since the last call. Each one is used once, so between
+    // pictures the goal holds still and the wheels move the robot toward it.
+    for (LimelightResults frame : camera.readResultsQueue()) {
+      for (FiducialTarget tag : frame.fiducialTargets) {
+        // Only our tag. Skip it if Limelight could not place it (its pose is all zeros) or saw it
+        // at an angle where its answer may be flipped. Above 0.7 ambiguity is not reliable.
+        if (tag.fiducialId == tagId && tag.fielded && tag.ambiguity < 0.7) {
+          Pose2d tagSays = tag.getRobotPose_FieldSpace().toPose2d();
+          // How far the spot is from where the tag says we are.
+          Transform2d robotToSpot = spot.minus(tagSays);
+          // Go that same distance from where odometry says we are. That is the spot, by odometry.
+          goal = odometrySays.plus(robotToSpot);
+        }
       }
     }
     if (goal == null) {
