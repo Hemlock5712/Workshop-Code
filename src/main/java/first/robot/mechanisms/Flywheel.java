@@ -107,6 +107,7 @@ public class Flywheel implements Mechanism, TelemetryLoggable {
     table.log("TargetVelocity", getTargetVelocity());
     table.log("AtTarget", isAtTarget());
     table.log("AppliedVoltage", motor.getMotorVoltage().getValue());
+    table.log("SupplyCurrent", motor.getSupplyCurrent().getValue());
   }
 
   private void setVelocity(double rps) {

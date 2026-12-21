@@ -11,6 +11,7 @@ import org.wpilib.command3.button.CommandXboxController;
 import org.wpilib.driverstation.DriverStation;
 import org.wpilib.framework.OpModeRobot;
 import org.wpilib.system.DataLogManager;
+import org.wpilib.system.RobotController;
 import org.wpilib.telemetry.Telemetry;
 
 /**
@@ -38,5 +39,6 @@ public class Robot extends OpModeRobot {
     Scheduler.getDefault().run();
     Telemetry.log("Arm", arm);
     Telemetry.log("Flywheel", flywheel);
+    Telemetry.log("BatteryVoltage", RobotController.getBatteryVoltage());
   }
 }

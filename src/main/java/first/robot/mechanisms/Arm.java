@@ -127,6 +127,7 @@ public class Arm implements Mechanism, TelemetryLoggable {
     table.log("TargetPosition", getTargetPosition());
     table.log("AtTarget", isAtTarget());
     table.log("AppliedVoltage", motor.getMotorVoltage().getValue());
+    table.log("SupplyCurrent", motor.getSupplyCurrent().getValue());
   }
 
   private void setPosition(double rotations) {
